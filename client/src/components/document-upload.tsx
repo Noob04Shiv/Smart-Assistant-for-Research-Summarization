@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { Upload, FileText, Clock } from "lucide-react";
+import { DocumentSummary } from "@/components/document-summary";
 import type { Document } from "@shared/schema";
 
 interface DocumentUploadProps {
@@ -114,21 +115,7 @@ export function DocumentUpload({ onDocumentUploaded, currentDocument }: Document
       </Card>
 
       {currentDocument && (
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-medium text-gray-900">Document Preview</h3>
-            </div>
-            <div className="max-h-64 overflow-y-auto">
-              <div className="text-sm text-gray-600 leading-relaxed">
-                <p>{currentDocument.content.substring(0, 500)}...</p>
-                {currentDocument.content.length > 500 && (
-                  <p className="text-gray-400 mt-2">[Document continues...]</p>
-                )}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        <DocumentSummary document={currentDocument} />
       )}
     </div>
   );

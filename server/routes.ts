@@ -399,6 +399,64 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Generate document summary
+  app.post("/api/documents/:id/summary", async (req, res) => {
+    try {
+      const documentId = parseInt(req.params.id);
+      
+      const document = await storage.getDocument(documentId);
+      if (!document) {
+        return res.status(404).json({ message: "Document not found" });
+      }
+
+      // Use the first chunk or truncate content for summarization
+      const contentForSummary = document.content.substring(0, 2000); // Limit for API efficiency
+      
+      try {
+        // Use Hugging Face summarization model
+        const summaryResponse = await callHuggingFace("facebook/bart-large-cnn", {
+          inputs: contentForSummary,
+          parameters: {
+            max_length: 150,
+            min_length: 50,
+            do_sample: false
+          }
+        });
+
+        let summary = "";
+        if (Array.isArray(summaryResponse) && summaryResponse[0]?.summary_text) {
+          summary = summaryResponse[0].summary_text;
+        } else if (summaryResponse.summary_text) {
+          summary = summaryResponse.summary_text;
+        } else {
+          throw new Error("Invalid response format");
+        }
+
+        // Ensure summary is under 155 words
+        const words = summary.split(/\s+/);
+        if (words.length > 155) {
+          summary = words.slice(0, 155).join(" ") + "...";
+        }
+
+        res.json({ summary });
+      } catch (aiError) {
+        // Fallback: Generate extractive summary
+        const sentences = document.content.split(/[.!?]+/).filter(s => s.trim().length > 0);
+        const firstSentences = sentences.slice(0, 4).join(". ") + ".";
+        const words = firstSentences.split(/\s+/);
+        
+        let fallbackSummary = firstSentences;
+        if (words.length > 155) {
+          fallbackSummary = words.slice(0, 155).join(" ") + "...";
+        }
+
+        res.json({ summary: fallbackSummary });
+      }
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
