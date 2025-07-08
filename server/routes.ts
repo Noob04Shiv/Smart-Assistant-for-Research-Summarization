@@ -9,6 +9,7 @@ import PDFParse from "pdf-parse";
 
 // Configure multer for file uploads
 const upload = multer({
+  storage: multer.memoryStorage(), // Store files in memory as buffers
   limits: {
     fileSize: 10 * 1024 * 1024, // 10MB limit
   },

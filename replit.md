@@ -87,7 +87,8 @@ This is a full-stack web application built as an AI-powered document analysis to
 
 ## Changelog
 
-- July 08, 2025. Initial setup
+- July 08, 2025: Initial setup
+- July 08, 2025: Fixed file upload functionality - Added multer memory storage configuration and updated apiRequest to properly handle FormData for file uploads
 
 ## User Preferences
 
