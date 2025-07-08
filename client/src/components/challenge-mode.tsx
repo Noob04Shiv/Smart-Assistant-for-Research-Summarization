@@ -20,6 +20,7 @@ export function ChallengeMode({ documentId }: ChallengeModeProps) {
 
   const { data: challenge } = useQuery<Challenge | null>({
     queryKey: ['/api/documents', documentId, 'challenge'],
+    queryFn: () => fetch(`/api/documents/${documentId}/challenge`).then(res => res.ok ? res.json() : null),
     enabled: !!documentId,
   });
 
@@ -106,6 +107,11 @@ export function ChallengeMode({ documentId }: ChallengeModeProps) {
     const totalScore = challenge.answers.reduce((sum, answer) => sum + answer.score, 0);
     return Math.round(totalScore / challenge.answers.length);
   };
+
+  // Debug logging
+  console.log('Challenge data:', challenge);
+  console.log('Challenge questions:', challenge?.questions);
+  console.log('Document ID:', documentId);
 
   return (
     <div className="p-6 space-y-6">

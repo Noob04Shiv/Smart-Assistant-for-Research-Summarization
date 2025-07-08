@@ -20,6 +20,7 @@ export function ChatInterface({ documentId }: ChatInterfaceProps) {
 
   const { data: conversation } = useQuery<Conversation | null>({
     queryKey: ['/api/documents', documentId, 'conversation', 'ask'],
+    queryFn: () => fetch(`/api/documents/${documentId}/conversation/ask`).then(res => res.ok ? res.json() : null),
     enabled: !!documentId,
   });
 
@@ -61,6 +62,11 @@ export function ChatInterface({ documentId }: ChatInterfaceProps) {
   }, [conversation?.messages]);
 
   const messages = conversation?.messages || [];
+  
+  // Debug logging
+  console.log('Conversation data:', conversation);
+  console.log('Messages:', messages);
+  console.log('Document ID:', documentId);
 
   return (
     <Card className="h-96 flex flex-col">
