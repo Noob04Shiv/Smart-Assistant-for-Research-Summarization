@@ -134,7 +134,7 @@ export function ChallengeMode({ documentId }: ChallengeModeProps) {
       </div>
 
       {/* Questions */}
-      {challenge && challenge.questions.length > 0 && (
+      {challenge && challenge.questions && challenge.questions.length > 0 && (
         <div className="space-y-6">
           {challenge.questions.map((question, index) => {
             const userAnswer = getAnswerForQuestion(question.id);

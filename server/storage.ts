@@ -93,7 +93,7 @@ export class MemStorage implements IStorage {
     const conversation: Conversation = {
       id,
       documentId: insertConversation.documentId,
-      type: insertConversation.type,
+      type: insertConversation.type as "ask" | "challenge",
       messages: insertConversation.messages as Message[],
       createdAt: new Date()
     };
