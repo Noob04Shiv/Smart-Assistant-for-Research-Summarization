@@ -216,7 +216,7 @@ export function ChallengeMode({ documentId }: ChallengeModeProps) {
                 <div>
                   <h4 className="font-medium text-gray-900">Challenge Progress</h4>
                   <p className="text-sm text-gray-600">
-                    {getCompletedCount()} of {challenge.questions.length} questions completed
+                    {getCompletedCount()} of {challenge?.questions?.length || 0} questions completed
                   </p>
                 </div>
                 <div className="text-right">
@@ -229,7 +229,7 @@ export function ChallengeMode({ documentId }: ChallengeModeProps) {
                   <div 
                     className="bg-primary h-2 rounded-full transition-all" 
                     style={{ 
-                      width: `${(getCompletedCount() / challenge.questions.length) * 100}%` 
+                      width: `${challenge?.questions?.length ? (getCompletedCount() / challenge.questions.length) * 100 : 0}%` 
                     }} 
                   />
                 </div>

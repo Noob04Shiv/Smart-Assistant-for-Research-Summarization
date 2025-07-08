@@ -54,7 +54,7 @@ export class MemStorage implements IStorage {
       ...insertDocument, 
       id,
       uploadedAt: new Date(),
-      chunks: Array.isArray(insertDocument.chunks) ? insertDocument.chunks : []
+      chunks: insertDocument.chunks as string[]
     };
     this.documents.set(id, document);
     return document;
@@ -91,10 +91,11 @@ export class MemStorage implements IStorage {
   async createConversation(insertConversation: InsertConversation): Promise<Conversation> {
     const id = this.currentConversationId++;
     const conversation: Conversation = {
-      ...insertConversation,
       id,
-      createdAt: new Date(),
-      messages: Array.isArray(insertConversation.messages) ? insertConversation.messages : []
+      documentId: insertConversation.documentId,
+      type: insertConversation.type,
+      messages: insertConversation.messages as Message[],
+      createdAt: new Date()
     };
     this.conversations.set(id, conversation);
     return conversation;
@@ -118,10 +119,11 @@ export class MemStorage implements IStorage {
   async createChallenge(insertChallenge: InsertChallenge): Promise<Challenge> {
     const id = this.currentChallengeId++;
     const challenge: Challenge = {
-      ...insertChallenge,
       id,
-      createdAt: new Date(),
-      answers: Array.isArray(insertChallenge.answers) ? insertChallenge.answers : []
+      documentId: insertChallenge.documentId,
+      questions: insertChallenge.questions as Question[],
+      answers: insertChallenge.answers as Answer[],
+      createdAt: new Date()
     };
     this.challenges.set(id, challenge);
     return challenge;
