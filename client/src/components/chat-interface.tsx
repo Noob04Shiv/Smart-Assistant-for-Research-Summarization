@@ -5,15 +5,27 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
-import { Send, Bot, User, Clock, CheckCircle, Quote } from "lucide-react";
+import { 
+  Send, Bot, User, Clock, CheckCircle, Quote, 
+  ImageIcon, Mic, Video, Play, Square 
+} from "lucide-react";
 import type { Message, Conversation } from "@shared/schema";
 
 interface ChatInterfaceProps {
   documentId: number;
 }
 
+type MediaType = 'image' | 'audio' | 'video' | null;
+
 export function ChatInterface({ documentId }: ChatInterfaceProps) {
   const [inputValue, setInputValue] = useState("");
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [mediaType, setMediaType] = useState<MediaType>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
+  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -24,18 +36,116 @@ export function ChatInterface({ documentId }: ChatInterfaceProps) {
     enabled: !!documentId,
   });
 
+  // Handle audio playback
+  useEffect(() => {
+    if (!audioRef.current && typeof Audio !== 'undefined') {
+      audioRef.current = new Audio();
+      audioRef.current.onended = () => setIsPlayingAudio(false);
+    }
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
+  }, []);
+
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+      const audioChunks: BlobPart[] = [];
+
+      mediaRecorder.ondataavailable = (event) => {
+        audioChunks.push(event.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(audioChunks, { type: 'audio/wav' });
+        setAudioBlob(blob);
+        setMediaType('audio');
+        // Stop all tracks in the stream
+        stream.getTracks().forEach(track => track.stop());
+      };
+
+      mediaRecorder.start();
+      setIsRecording(true);
+    } catch (error) {
+      toast({
+        title: "Microphone access failed",
+        description: "Please allow microphone access to record audio",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+    }
+  };
+
+  const playAudioResponse = (audioData: string) => {
+    if (audioRef.current) {
+      audioRef.current.src = `data:audio/wav;base64,${audioData}`;
+      audioRef.current.play()
+        .then(() => setIsPlayingAudio(true))
+        .catch(error => {
+          console.error("Audio playback failed:", error);
+          toast({
+            title: "Audio playback failed",
+            description: "Could not play the audio response",
+            variant: "destructive",
+          });
+        });
+    }
+  };
+
+  const stopAudioPlayback = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      setIsPlayingAudio(false);
+    }
+  };
+
   const askMutation = useMutation({
     mutationFn: async (question: string) => {
-      const response = await apiRequest('POST', `/api/documents/${documentId}/ask`, { question });
+      const formData = new FormData();
+      formData.append("question", question);
+      
+      // Add appropriate media file based on type
+      if (mediaType === 'image' && mediaFile) {
+        formData.append("image", mediaFile);
+      } else if (mediaType === 'audio' && audioBlob) {
+        formData.append("audio", audioBlob);
+      } else if (mediaType === 'video' && mediaFile) {
+        formData.append("video", mediaFile);
+      }
+
+      const response = await fetch(`/api/documents/${documentId}/ask`, {
+        method: "POST",
+        body: formData,
+      });
       return await response.json();
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ 
         queryKey: ['/api/documents', documentId, 'conversation', 'ask'] 
       });
       setInputValue("");
+      setMediaFile(null);
+      setAudioBlob(null);
+      setMediaType(null);
+      
+      // If response includes audio, play it
+      if (data.audioResponse) {
+        playAudioResponse(data.audioResponse);
+      }
     },
-    onError: (error: Error) => {
+    onError: (error: any) => {
       toast({
         title: "Failed to send message",
         description: error.message,
@@ -46,7 +156,7 @@ export function ChatInterface({ documentId }: ChatInterfaceProps) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputValue.trim() || askMutation.isPending) return;
+    if (!inputValue.trim() && !mediaFile && !audioBlob) return;
     askMutation.mutate(inputValue.trim());
   };
 
@@ -57,21 +167,29 @@ export function ChatInterface({ documentId }: ChatInterfaceProps) {
     }
   };
 
+  const handleMediaUpload = (e: React.ChangeEvent<HTMLInputElement>, type: MediaType) => {
+    const file = e.target.files?.[0] || null;
+    setMediaFile(file);
+    setMediaType(type);
+    setAudioBlob(null); // Clear audio if switching to another media type
+  };
+
+  const clearMedia = () => {
+    setMediaFile(null);
+    setAudioBlob(null);
+    setMediaType(null);
+    if (isRecording) stopRecording();
+  };
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [conversation?.messages]);
 
   const messages = conversation?.messages || [];
-  
-  // Debug logging
-  console.log('Conversation data:', conversation);
-  console.log('Messages:', messages);
-  console.log('Document ID:', documentId);
 
   return (
     <Card className="h-96 flex flex-col">
       <CardContent className="flex-1 flex flex-col p-0">
-        {/* Messages */}
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {messages.length === 0 && (
             <div className="flex items-start space-x-3">
@@ -80,7 +198,8 @@ export function ChatInterface({ documentId }: ChatInterfaceProps) {
               </div>
               <div className="bg-gray-100 rounded-lg p-3 max-w-md">
                 <p className="text-sm text-gray-800">
-                  Hello! I've analyzed your document. Ask me anything about its content, and I'll provide detailed answers with references.
+                  Hello! I'm Qwen2.5-Omni, a multimodal AI. I can understand text, images, audio, and video. 
+                  Ask me anything about your document or upload media for analysis.
                 </p>
               </div>
             </div>
@@ -98,7 +217,7 @@ export function ChatInterface({ documentId }: ChatInterfaceProps) {
                   <Bot className="text-white h-4 w-4" />
                 </div>
               )}
-              
+
               <div
                 className={`rounded-lg p-3 max-w-2xl ${
                   message.role === 'user'
@@ -107,6 +226,24 @@ export function ChatInterface({ documentId }: ChatInterfaceProps) {
                 }`}
               >
                 <p className="text-sm">{message.content}</p>
+                
+                {/* Audio response controls */}
+                {message.audioResponse && (
+                  <div className="mt-2">
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      onClick={isPlayingAudio ? stopAudioPlayback : () => playAudioResponse(message.audioResponse)}
+                    >
+                      {isPlayingAudio ? (
+                        <Square className="h-4 w-4 mr-1" />
+                      ) : (
+                        <Play className="h-4 w-4 mr-1" />
+                      )}
+                      {isPlayingAudio ? 'Stop Audio' : 'Play Response'}
+                    </Button>
+                  </div>
+                )}
                 
                 {message.references && message.references.length > 0 && (
                   <div className="border-t border-gray-200 pt-2 mt-3">
@@ -128,7 +265,6 @@ export function ChatInterface({ documentId }: ChatInterfaceProps) {
             </div>
           ))}
 
-          {/* Typing Indicator */}
           {askMutation.isPending && (
             <div className="flex items-start space-x-3">
               <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center flex-shrink-0">
@@ -147,26 +283,90 @@ export function ChatInterface({ documentId }: ChatInterfaceProps) {
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Input Area */}
         <div className="border-t border-gray-200 p-4">
-          <form onSubmit={handleSubmit} className="flex space-x-3">
+          {/* Media preview */}
+          {(mediaFile || audioBlob) && (
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center">
+                <span className="text-xs text-gray-500 mr-2">
+                  {mediaType === 'image' && <ImageIcon className="h-4 w-4 inline mr-1" />}
+                  {mediaType === 'audio' && <Mic className="h-4 w-4 inline mr-1" />}
+                  {mediaType === 'video' && <Video className="h-4 w-4 inline mr-1" />}
+                  {mediaType}: {mediaFile?.name || 'Audio recording'}
+                </span>
+              </div>
+              <Button variant="ghost" size="sm" onClick={clearMedia} className="h-6 px-2">
+                Remove
+              </Button>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="flex space-x-2 items-center">
             <Input
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               onKeyPress={handleKeyPress}
-              placeholder="Ask anything about your document..."
+              placeholder="Ask about your document or upload media..."
               className="flex-1"
               disabled={askMutation.isPending}
             />
+            
+            {/* Media input buttons */}
+            <label className="cursor-pointer p-2 rounded hover:bg-gray-100">
+              <ImageIcon className="h-4 w-4 text-gray-500" />
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => handleMediaUpload(e, 'image')}
+                disabled={askMutation.isPending}
+                className="hidden"
+              />
+            </label>
+            
+            <label className="cursor-pointer p-2 rounded hover:bg-gray-100">
+              <Video className="h-4 w-4 text-gray-500" />
+              <input
+                type="file"
+                accept="video/*"
+                onChange={(e) => handleMediaUpload(e, 'video')}
+                disabled={askMutation.isPending}
+                className="hidden"
+              />
+            </label>
+            
+            {isRecording ? (
+              <Button 
+                type="button" 
+                variant="destructive" 
+                size="icon" 
+                onClick={stopRecording}
+                className="h-10 w-10"
+              >
+                <Square className="h-4 w-4" />
+              </Button>
+            ) : (
+              <Button 
+                type="button" 
+                variant="outline" 
+                size="icon" 
+                onClick={startRecording}
+                disabled={askMutation.isPending}
+                className="h-10 w-10"
+              >
+                <Mic className="h-4 w-4" />
+              </Button>
+            )}
+            
             <Button
               type="submit"
-              disabled={!inputValue.trim() || askMutation.isPending}
+              disabled={(!inputValue.trim() && !mediaFile && !audioBlob) || askMutation.isPending}
               className="flex items-center"
             >
               <Send className="mr-2 h-4 w-4" />
               Send
             </Button>
           </form>
+
           <div className="flex items-center justify-between mt-2">
             <p className="text-xs text-gray-500">Press Enter to send, Shift+Enter for new line</p>
             <div className="flex items-center space-x-4 text-xs text-gray-500">
@@ -176,7 +376,7 @@ export function ChatInterface({ documentId }: ChatInterfaceProps) {
               </span>
               <span>
                 <CheckCircle className="text-green-500 mr-1 h-3 w-3 inline" />
-                AI Ready
+                Qwen2.5-Omni Ready
               </span>
             </div>
           </div>
